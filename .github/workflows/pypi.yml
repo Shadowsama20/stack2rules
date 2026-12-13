@@ -1,21 +1,32 @@
-name: Publish v1.0.0 to PyPI
+name: Publish to PyPI
 
+# The PyPI Trusted Publisher is registered for this file name (pypi.yml) and
+# the pypi environment. Keep both names when editing.
 on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/pypi.yml']
+    inputs:
+      tag:
+        description: Existing GitHub release tag to publish, for example v1.0.1
+        required: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: pypi-v1.0.0
+  group: pypi-${{ github.event.workflow_run.head_branch || inputs.tag }}
   cancel-in-progress: false
 
 jobs:
   publish:
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
@@ -25,21 +36,26 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - name: Download tested v1.0.0 packages
+      - name: Download and verify the tested release assets
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.workflow_run.head_branch || inputs.tag }}
         run: |
-          gh release download v1.0.0 --dir dist \
-            --pattern 'stack2rules-1.0.0-py3-none-any.whl' \
-            --pattern 'stack2rules-1.0.0.tar.gz'
-      - name: Verify the exact release assets
-        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Invalid tag '$TAG'."; exit 1; }
+          version="${TAG#v}"
+          gh release download "$TAG" --dir dist \
+            --pattern "stack2rules-$version-py3-none-any.whl" \
+            --pattern "stack2rules-$version.tar.gz" \
+            --pattern SHA256SUMS.txt
           cd dist
-          echo '8c8bc4f82927eb2501ae156653b414b2200ff15ae0a53f97f036c3308e98b84a  stack2rules-1.0.0-py3-none-any.whl' | sha256sum --check
-          echo '5c89ff5febd33a3ce8ce2b4ae6045e8b09a739fe11f9beef8dec430c35e09b34  stack2rules-1.0.0.tar.gz' | sha256sum --check
+          [ "$(wc -l < SHA256SUMS.txt)" -eq 2 ] || { echo "::error::Expected two checksums."; exit 1; }
+          sha256sum --check SHA256SUMS.txt
+          rm SHA256SUMS.txt
       - name: Publish to PyPI with Trusted Publishing
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           packages-dir: dist/
           print-hash: true
+          # PyPI files are immutable; this lets a partly failed upload resume.
+          skip-existing: true

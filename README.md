@@ -157,4 +157,4 @@ token and do not publish packages.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, testing and framework additions.
 Distributed under the [MIT license](LICENSE). See [CHANGELOG.md](CHANGELOG.md)
-for release notes and [RELEASE.md](RELEASE.md) for the first-publication steps.
+for release notes and [RELEASE.md](RELEASE.md) for the tag-based release steps.
