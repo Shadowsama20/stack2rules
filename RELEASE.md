@@ -18,30 +18,45 @@ python scripts/check_wheel.py
 
 On PowerShell, also run `& .\scripts\test-demo.ps1 -KeepProject`.
 
-## Future releases
+## Publish a new version
 
-The release workflow is deliberately scoped to v1.0.0. It runs after successful
-main-branch push CI, checks out that exact tested commit, builds and verifies
-assets, and publishes only when the release does not already exist. It never
-replaces existing release assets. Later successful CI runs skip publication.
+Releases are driven by tags. For version `X.Y.Z`:
 
-For a future version, update package metadata, changelog, release notes and the
-workflow's version checks, tag and concurrency group together. Review the
-changes before pushing and wait for the new commit's CI. Never retag an existing
-release to different source. If publication fails, inspect the workflow logs
-and any draft release before retrying.
+1. On a branch, set `version = "X.Y.Z"` in `pyproject.toml`, add a
+   `## X.Y.Z — YYYY-MM-DD` heading to `CHANGELOG.md` and write the release notes
+   in `docs/releases/vX.Y.Z.md`. Merge the change to `main` after CI passes.
+2. Tag the merged commit on `main` and push the tag:
+
+   ```sh
+   git checkout main && git pull
+   git tag vX.Y.Z
+   git push origin vX.Y.Z
+   ```
+
+3. `.github/workflows/release.yml` then checks that the tag matches the package
+   version, the changelog heading and release notes exist, and the tagged commit
+   is on `main`. It runs the tests and example checks, builds the wheel and source
+   archive, tests the wheel in a clean environment, and creates the GitHub
+   release with both files and `SHA256SUMS.txt`. It refuses to run if the
+   release already exists; existing assets are never replaced.
+4. When that workflow succeeds, `.github/workflows/pypi.yml` downloads the
+   release assets, verifies them against the release's `SHA256SUMS.txt` and
+   publishes them to PyPI.
+
+Never move or reuse a published tag. If a step fails, read the workflow log,
+fix the cause in a new commit and release it under a new patch version.
 
 ## PyPI publication
 
 Version 1.0.0 was published on 2026-11-10 at
 https://pypi.org/project/stack2rules/1.0.0/.
 
-The `.github/workflows/pypi.yml` workflow downloads the tested GitHub release
-assets, verifies their pinned SHA-256 hashes and publishes through PyPI Trusted
-Publishing. Its publisher uses owner `Shadowsama20`, repository `stack2rules`,
-workflow `pypi.yml` and environment `pypi`; no manually stored API token is needed.
+PyPI uses Trusted Publishing with owner `Shadowsama20`, repository
+`stack2rules`, workflow `pypi.yml` and environment `pypi`; no API token is
+stored. Keep that workflow file name and environment name, or update the
+publisher on PyPI first.
 
-This workflow is scoped to version 1.0.0. For a future release, update the
-version, asset filenames and verified checksums before running it. Do not rerun
-it merely to replace an existing PyPI file. Check publication status after any
-partial failure before retrying.
+To retry a PyPI upload for an existing GitHub release, run the **Publish to
+PyPI** workflow manually from `main` with the tag, for example `vX.Y.Z`. Files
+already on PyPI are skipped, so a partly failed upload can resume, but PyPI
+never lets a published file be replaced.

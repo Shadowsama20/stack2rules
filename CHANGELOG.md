@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Release and PyPI workflows publish any version from a matching `vX.Y.Z` tag
+  instead of being hardcoded to 1.0.0.
+- CI runs once per pull request (pushes test `main` only).
+
 ## 1.0.0 — 2026-11-09
 
 - Detect supported Node.js and Python technologies from root-level manifests.
