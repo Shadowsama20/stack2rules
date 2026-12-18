@@ -27,10 +27,13 @@ def main() -> int:
                 if source.is_file():
                     shutil.copyfile(source, root / filename)
             with redirect_stdout(io.StringIO()):
-                code = generate(["--dir", str(root)])
-            if code:
+                claude_code = generate(["--dir", str(root)])
+                codex_code = generate(["--dir", str(root), "--target", "codex"])
+            if claude_code or codex_code:
                 raise RuntimeError(f"Generation failed for {name}")
             actual = (root / "CLAUDE.md").read_text(encoding="utf-8")
+            if (root / "AGENTS.md").read_bytes() != (root / "CLAUDE.md").read_bytes():
+                raise RuntimeError(f"Target outputs differ for {name}")
         if args.write:
             expected.write_text(actual, encoding="utf-8", newline="\n")
             print(f"Updated {name}")
@@ -38,7 +41,7 @@ def main() -> int:
             print(f"FAIL: {name}; inspect changes before using --write")
             failed = True
         else:
-            print(f"OK: {name}")
+            print(f"OK: {name} (Claude and Codex)")
     return int(failed)
 
 

@@ -44,7 +44,14 @@ def main() -> None:
         content = (project / "CLAUDE.md").read_text(encoding="utf-8")
         if "## FastAPI\n" not in content or "## Pandas\n" not in content:
             raise SystemExit("Installed wheel did not generate the expected rules.")
-    print("Wheel metadata, bundled license, isolated installation and CLI: OK")
+        subprocess.run([str(cli), "--target", "codex"], cwd=project, env=env, check=True)
+        if (project / "AGENTS.md").read_bytes() != (project / "CLAUDE.md").read_bytes():
+            raise SystemExit("Installed wheel produced different target guidance.")
+        rerun = subprocess.run([str(cli), "--target", "codex"], cwd=project, env=env,
+                               capture_output=True, text=True)
+        if rerun.returncode != 1 or (project / "AGENTS.md").read_text(encoding="utf-8") != content:
+            raise SystemExit("Installed wheel did not preserve existing AGENTS.md.")
+    print("Wheel metadata, bundled license, isolated installation and both CLI targets: OK")
 
 
 if __name__ == "__main__":

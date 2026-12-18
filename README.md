@@ -1,11 +1,13 @@
 # stack2rules
 
-Generate a stack-specific `CLAUDE.md` by running one command in a project root.
+Generate stack-specific `CLAUDE.md` (Claude Code) or `AGENTS.md` (Codex)
+by running one command in a project root.
 No prompts, accounts, API calls, telemetry, or runtime dependencies.
 
 **Release status:** [v1.0.0 is available](https://github.com/Shadowsama20/stack2rules/releases/tag/v1.0.0)
 with an installable wheel and source archive. Also available on [PyPI](https://pypi.org/project/stack2rules/).
-This is an independent community tool, not an Anthropic product.
+Codex targeting is currently unreleased; use a source checkout to try it.
+This is an independent community tool, not an Anthropic or OpenAI product.
 See the [validation record](VALIDATION.md) for checks actually run.
 
 Start with the [examples](examples/README.md), [contribution guide](CONTRIBUTING.md)
@@ -44,6 +46,29 @@ stack2rules --dir /path/to/project
 stack2rules --dir /path/to/project --output CLAUDE.generated.md
 python -m stack2rules.cli --help
 ```
+
+### Choose an assistant (unreleased)
+
+```sh
+stack2rules --target claude        # CLAUDE.md (same as the default)
+stack2rules --target codex         # AGENTS.md
+stack2rules --target codex --dir /path/to/project
+stack2rules --target codex --output AGENTS.preview.md
+```
+
+Both targets generate the same deterministic, curated Markdown. To generate
+files for both assistants, run the first two commands separately. An explicit
+`--output` overrides the target filename, but custom filenames are not
+automatically discovered by Codex unless configured as fallback names.
+
+Codex reads `AGENTS.md` from the repository root and along the path to its
+working directory. An `AGENTS.override.md` takes priority in the same directory;
+closer guidance can override broader guidance. The default combined instruction
+budget is 32 KiB. Stack2rules does not read or modify overrides, global assistant
+configuration, or existing instruction files. Restart Codex from the intended
+project directory after generation. See the [official Codex instructions guide](https://developers.openai.com/codex/guides/agents-md)
+and [Claude Code instructions guide](https://code.claude.com/docs/en/memory).
+Review generated guidance before using it; it is not an enforced security policy.
 
 Relative output paths resolve against `--dir`, not the invoking directory.
 Absolute output paths are accepted inside the project. The parent must already
@@ -148,7 +173,8 @@ python -m pip install --no-index --no-build-isolation --no-deps -e .
 
 The included [GitHub Actions workflow](.github/workflows/ci.yml) is configured
 for Python 3.11–3.14 on Linux, macOS and Windows. It runs tests with and without
-site packages, checks examples, builds a wheel and tests an isolated install.
+site packages, checks both targets against examples, builds a wheel and tests both targets
+in an isolated install.
 See the [Actions page](https://github.com/Shadowsama20/stack2rules/actions) for
 the current results. Actions are pinned to commit SHAs, use a read-only
 token and do not publish packages.

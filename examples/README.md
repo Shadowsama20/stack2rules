@@ -20,7 +20,16 @@ The preview should match the committed `CLAUDE.example.md`. A repeat invocation
 refuses to overwrite the preview: remove your generated preview or choose a new
 output filename. Preview files are ignored by Git.
 
-Check every example without modifying the repository:
+From a source checkout with Codex targeting, also try:
+
+```sh
+stack2rules --dir examples/nextjs --target codex
+```
+
+This creates `AGENTS.md` with the same contents as `CLAUDE.example.md`.
+Remove that locally generated file after reviewing it; do not commit it.
+
+Check every example for both targets without modifying the repository:
 
 ```sh
 python scripts/check_examples.py
