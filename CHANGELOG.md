@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add `--target codex` to generate native `AGENTS.md` offline; preserve
+  `CLAUDE.md` as the default and retain explicit `--output` behavior.
+- Check both targets in regression, example and isolated wheel tests.
 - Release and PyPI workflows publish any version from a matching `vX.Y.Z` tag
   instead of being hardcoded to 1.0.0.
 - CI runs once per pull request (pushes test `main` only).

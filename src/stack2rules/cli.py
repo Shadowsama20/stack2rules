@@ -38,17 +38,22 @@ def _publish(destination: Path, content: str) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Generate CLAUDE.md from local project manifests without prompts."
+        description="Generate CLAUDE.md or AGENTS.md from local project manifests without prompts."
     )
     parser.add_argument("--dir", type=Path, default=Path.cwd(),
                         help="project directory (default: current directory)")
-    parser.add_argument("--output", type=Path, default=Path("CLAUDE.md"),
-                        help="new .md file inside the project (default: CLAUDE.md)")
+    parser.add_argument("--target", choices=("claude", "codex"), default="claude",
+                        help="coding assistant (default: claude)")
+    parser.add_argument("--output", type=Path,
+                        help="new .md file inside the project (default: CLAUDE.md "
+                             "for claude, AGENTS.md for codex)")
     args = parser.parse_args(argv)
     try:
         detection = detect_stack(args.dir)
         root = args.dir.resolve(strict=True)
-        destination = _destination(root, args.output)
+        filename = "AGENTS.md" if args.target == "codex" else "CLAUDE.md"
+        output = args.output if args.output is not None else Path(filename)
+        destination = _destination(root, output)
         for warning in detection.warnings:
             print(f"stack2rules: warning: {warning}", file=sys.stderr)
         _publish(destination, compile_markdown(detection.technologies))
