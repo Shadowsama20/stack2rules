@@ -115,6 +115,29 @@ Tailwind CSS, TypeScript, Vue, Express, Vitest, Flask, SQLAlchemy, pytest,
 Pydantic and NumPy. Python dependency names are normalized case-insensitively,
 with dots, underscores and hyphens treated equivalently.
 
+### Package manager
+
+When a root `package.json` is present, stack2rules also checks which package
+manager the repository uses, so the generated file can say so instead of
+leaving the agent to guess:
+
+| Signal | What is checked |
+| --- | --- |
+| Lockfiles | Presence of `pnpm-lock.yaml`, `yarn.lock`, `package-lock.json`, `npm-shrinkwrap.json`, `bun.lock` or `bun.lockb` (names only; contents are never read) |
+| README | Command lines such as `npm test` or `pnpm install` in the first root README found (`README.md`, `README.markdown`, `README.rst`, `README.txt`, `README`) |
+| CI | Command lines in `.github/workflows/*.yml` and `*.yaml` (up to 50 files; comment lines ignored) |
+
+The output gains a **Package manager** section that names the manager the
+lockfile indicates. When the README or CI commands use a different one, it adds
+a `Mismatch:` line telling the agent to follow the lockfile, point out the
+outdated instructions and ask before editing them, rather than silently picking
+one. Several lockfiles, or no lockfile with disagreeing instructions, also get
+a `Mismatch:` line that asks the agent to check with the user. The CLI prints a
+warning when a mismatch is flagged. Global tool installs such as
+`npm install -g pnpm` are not counted. Only the package manager names
+`npm`, `pnpm`, `yarn` and `bun` are rendered; README and workflow text is never
+copied into the output. With no lockfile and no commands, nothing is added.
+
 Detection reports declared packages, including optional and development groups;
 environment markers are not evaluated. Framework versions are not inferred.
 Rules explicitly direct assistants to inspect installed versions before using
@@ -123,14 +146,18 @@ An empty project still receives general engineering and privacy guidance.
 
 ## Safety and limitations
 
-- Reads only the three exact filenames above in the chosen root; never walks
-  directories, `.git`, `node_modules`, virtual environments or monorepo children.
-  Run separately in each workspace/package to detect its stack.
+- Reads the three manifest filenames above in the chosen root. Only when a
+  root `package.json` exists does it also read one root README and the GitHub
+  Actions workflow files, for package manager commands. It checks lockfile
+  names without opening them, and never walks other directories, `.git`,
+  `node_modules`, virtual environments or monorepo children. Run separately in
+  each workspace/package to detect its stack.
 - Explicitly excludes `.git` and `.env*` path components. Manifest symlinks,
-  devices, directories and files over 1 MiB are skipped.
-- Does not inspect `.env`, lockfiles, scripts, credentials or private-key files.
-  JSON/TOML manifests are parsed in memory, but only allowlisted dependency
-  names are used. Secret keys/values, URLs and arbitrary text are never rendered
+  devices, directories and files over 1 MiB are skipped; the same limits apply
+  to the README and workflow files.
+- Does not inspect `.env`, lockfile contents, scripts, credentials or private-key
+  files. JSON/TOML manifests, the README and workflow files are parsed in
+  memory, but only allowlisted dependency and package manager names are used. Secret keys/values, URLs and arbitrary text are never rendered
   or echoed in parser diagnostics.
 - Malformed JSON/TOML, invalid UTF-8, unavailable files and excessive nesting
   are skipped with sanitized warnings; missing manifests are normal.
@@ -150,9 +177,10 @@ generation. Output is deterministic, UTF-8 Markdown without timestamps or paths.
 ## Architecture and testing
 
 - `cli.py`: arguments, output validation and safe publication.
-- `parsers.py`: bounded reads and dependency-name detection.
+- `parsers.py`: bounded reads, dependency-name and package manager detection.
 - `templates.py`: curated rules and deterministic Markdown compilation.
 - `tests/test_stack2rules.py`: standard-library regression tests.
+- `tests/test_package_managers.py`: lockfile naming and README/CI mismatch flags.
 
 After installation:
 

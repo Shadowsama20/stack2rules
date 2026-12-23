@@ -1,5 +1,7 @@
 """Curated rules; no raw manifest content enters the generated document."""
 
+from .parsers import PackageManagers
+
 RULES: dict[str, tuple[str, ...]] = {
     "Python": (
         "Respect the supported Python version and existing formatting/type-checking tools; add type hints to public interfaces.",
@@ -80,7 +82,64 @@ BASE_RULES = (
 )
 
 
-def compile_markdown(technologies: tuple[str, ...]) -> str:
+TOOLS = ("bun", "npm", "pnpm", "yarn")
+LOCKFILE_NAMES = {
+    "bun.lock", "bun.lockb", "npm-shrinkwrap.json", "package-lock.json",
+    "pnpm-lock.yaml", "yarn.lock",
+}
+
+
+def _join(names: list[str]) -> str:
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def package_manager_lines(found: PackageManagers) -> list[str]:
+    """Name the lockfile's package manager and flag README/CI disagreement."""
+    lockfiles = sorted({(name, tool) for name, tool in found.lockfiles
+                        if name in LOCKFILE_NAMES and tool in TOOLS})
+    sources = [(label, sorted(set(tools).intersection(TOOLS)))
+               for label, tools in (("the README uses", found.readme),
+                                    ("CI workflows use", found.ci))]
+    sources = [(label, tools) for label, tools in sources if tools]
+    tools = sorted({tool for _, tool in lockfiles})
+    files = ", ".join(f"`{name}`" for name, _ in lockfiles)
+    lines = []
+    if len(tools) > 1:
+        lines.append(f"Mismatch: lockfiles for {_join(tools)} are present ({files}). "
+                     "Do not pick one silently; ask the user which package manager "
+                     "is current before installing dependencies or running scripts.")
+    elif tools:
+        tool = tools[0]
+        lines.append(f"The lockfile ({files}) indicates {tool}. Use {tool} for installs "
+                     "and scripts, and do not create another package manager's lockfile.")
+        for label, used in sources:
+            other = [name for name in used if name != tool]
+            if other:
+                lines.append(
+                    f"Mismatch: {label} {_join(other)} commands, but the lockfile "
+                    f"indicates {tool}. Do not switch silently: follow the lockfile "
+                    "unless the user says otherwise, point out the outdated "
+                    "instructions to the user, and ask before editing them."
+                )
+    elif sources:
+        used = sorted({name for _, names in sources for name in names})
+        described = "; ".join(f"{label} {_join(names)}" for label, names in sources)
+        lines.append(f"No lockfile was found; {described}.")
+        if len(used) > 1:
+            lines.append("Mismatch: these instructions disagree. Ask the user which "
+                         "package manager is current before installing dependencies.")
+        else:
+            lines.append("Confirm with the user before installing dependencies, "
+                         "since that creates a lockfile.")
+    return lines
+
+
+def has_mismatch(found: PackageManagers) -> bool:
+    return any(line.startswith("Mismatch:") for line in package_manager_lines(found))
+
+
+def compile_markdown(technologies: tuple[str, ...],
+                     package_managers: PackageManagers | None = None) -> str:
     """Render deterministic Markdown using only recognized, static labels."""
     selected = sorted(set(technologies).intersection(RULES))
     lines = [
@@ -92,6 +151,10 @@ def compile_markdown(technologies: tuple[str, ...]) -> str:
     lines.extend(f"- {name}" for name in selected)
     if not selected:
         lines.append("No supported technologies detected; apply the general guidance below.")
+    if "Node.js" in selected and package_managers is not None:
+        if manager_lines := package_manager_lines(package_managers):
+            lines.extend(["", "## Package manager", ""])
+            lines.extend(f"- {line}" for line in manager_lines)
     lines.extend(["", "## General rules", ""])
     lines.extend(f"- {rule}" for rule in BASE_RULES)
     for name in selected:
