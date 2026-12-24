@@ -8,6 +8,9 @@
 - Release and PyPI workflows publish any version from a matching `vX.Y.Z` tag
   instead of being hardcoded to 1.0.0.
 - CI runs once per pull request (pushes test `main` only).
+- Generated files use normal permissions instead of being readable only by their owner.
+- Read UTF-16 `requirements.txt` files, which Windows PowerShell 5.1 writes for
+  `pip freeze > requirements.txt`, and requirements continued with a backslash.
 
 ## 1.0.0 — 2026-11-09
 

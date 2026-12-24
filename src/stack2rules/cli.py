@@ -31,6 +31,11 @@ def _publish(destination: Path, content: str) -> None:
             stream.write(content)
             stream.flush()
             os.fsync(stream.fileno())
+        if os.name == "posix":
+            # mkstemp creates owner-only files; use the permissions a new file gets.
+            mask = os.umask(0)
+            os.umask(mask)
+            temporary.chmod(0o666 & ~mask)
         os.link(temporary, destination)
     finally:
         temporary.unlink(missing_ok=True)
