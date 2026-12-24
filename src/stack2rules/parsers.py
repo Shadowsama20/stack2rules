@@ -1,5 +1,6 @@
 """Bounded, root-only manifest inspection; never import project code."""
 
+import codecs
 from dataclasses import dataclass
 import json
 import os
@@ -58,7 +59,9 @@ def _read(path: Path) -> str:
         raw = stream.read(MAX_BYTES + 1)
     if len(raw) > MAX_BYTES:
         raise ValueError("oversized input")
-    return raw.decode("utf-8-sig")
+    # Windows PowerShell 5.1 writes UTF-16 for "pip freeze > requirements.txt".
+    utf16 = raw.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE))
+    return raw.decode("utf-16" if utf16 else "utf-8-sig")
 
 
 def _mapping(value: object) -> dict:
@@ -116,7 +119,9 @@ def detect_stack(directory: Path) -> Detection:
                     )
             else:
                 if filename == "requirements.txt":
-                    names = _names(source.splitlines())
+                    # A trailing backslash continues a requirement on the next line.
+                    names = _names([line.rstrip().removesuffix("\\")
+                                    for line in source.splitlines()])
                 else:
                     names = _python_dependencies(tomllib.loads(source))
                 technologies.add("Python")

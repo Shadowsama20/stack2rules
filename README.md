@@ -132,7 +132,8 @@ An empty project still receives general engineering and privacy guidance.
   JSON/TOML manifests are parsed in memory, but only allowlisted dependency
   names are used. Secret keys/values, URLs and arbitrary text are never rendered
   or echoed in parser diagnostics.
-- Malformed JSON/TOML, invalid UTF-8, unavailable files and excessive nesting
+- Files must be UTF-8, or UTF-16 with a byte order mark. Malformed JSON/TOML,
+  other encodings, unavailable files and excessive nesting
   are skipped with sanitized warnings; missing manifests are normal.
 - Never follows requirements `-r`/`-c` includes, editable paths or bare URLs,
   evaluates dynamic Python metadata, or fetches remote dependencies.

@@ -143,6 +143,34 @@ sqlalchemy = "*"
         self.assertEqual(result.technologies, ())
         self.assertEqual(len(result.warnings), 1)
 
+    def test_utf16_requirements_from_windows_powershell(self):
+        # "pip freeze > requirements.txt" writes UTF-16 in Windows PowerShell 5.1.
+        for encoding, bom in (("utf-16-le", b"\xff\xfe"), ("utf-16-be", b"\xfe\xff")):
+            with self.subTest(encoding=encoding):
+                (self.root / "requirements.txt").write_bytes(
+                    bom + "fastapi==0.1\r\npandas==2.0\r\n".encode(encoding))
+                result = detect_stack(self.root)
+                self.assertEqual(set(result.technologies), {"Python", "FastAPI", "Pandas"})
+                self.assertEqual(result.warnings, ())
+
+    def test_requirement_continued_on_the_next_line(self):
+        self.write("requirements.txt", "django==5.0 \\\n    --hash=sha256:aa\n"
+                                       "flask \\\n    >=3.0\nnumpy\\\n    >=2\n")
+        self.assertEqual(set(detect_stack(self.root).technologies),
+                         {"Python", "Django", "Flask", "NumPy"})
+
+    @unittest.skipUnless(os.name == "posix", "POSIX file permissions")
+    def test_output_permissions_follow_the_umask(self):
+        for mask, expected in ((0o022, 0o644), (0o077, 0o600), (0o002, 0o664)):
+            with self.subTest(umask=oct(mask)):
+                previous = os.umask(mask)
+                try:
+                    self.assertEqual(self.run_cli("--output", f"out{mask}.md")[0], 0)
+                finally:
+                    os.umask(previous)
+                mode = (self.root / f"out{mask}.md").stat().st_mode & 0o777
+                self.assertEqual(oct(mode), oct(expected))
+
     def test_oversized_and_invalid_utf8_inputs(self):
         self.write("requirements.txt", "x" * (MAX_BYTES + 1))
         (self.root / "package.json").write_bytes(b"\xff")
