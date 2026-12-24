@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Name the Node.js package manager from root lockfile names (pnpm, yarn, npm,
+  bun) in a new Package manager section, and add a `Mismatch:` line when the
+  README or GitHub Actions workflow commands use a different one, or when
+  several lockfiles are present, instead of choosing silently. Lockfile
+  contents are never read; only allowlisted manager names are rendered.
 - Add `--target codex` to generate native `AGENTS.md` offline; preserve
   `CLAUDE.md` as the default and retain explicit `--output` behavior.
 - Check both targets in regression, example and isolated wheel tests.

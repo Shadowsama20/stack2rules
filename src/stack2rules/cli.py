@@ -7,7 +7,7 @@ import sys
 import tempfile
 
 from .parsers import detect_stack, forbidden
-from .templates import compile_markdown
+from .templates import compile_markdown, has_mismatch
 
 
 def _destination(root: Path, output: Path) -> Path:
@@ -61,7 +61,11 @@ def main(argv: list[str] | None = None) -> int:
         destination = _destination(root, output)
         for warning in detection.warnings:
             print(f"stack2rules: warning: {warning}", file=sys.stderr)
-        _publish(destination, compile_markdown(detection.technologies))
+        if has_mismatch(detection.package_managers):
+            print("stack2rules: warning: package manager signals disagree; see the "
+                  "Package manager section of the output.", file=sys.stderr)
+        _publish(destination, compile_markdown(detection.technologies,
+                                               detection.package_managers))
     except FileExistsError:
         print("stack2rules: output already exists; choose another --output or "
               "move the existing file first.", file=sys.stderr)

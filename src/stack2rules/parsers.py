@@ -1,4 +1,4 @@
-"""Bounded, root-only manifest inspection; never import project code."""
+"""Bounded manifest inspection plus package manager signals; never import project code."""
 
 import codecs
 from dataclasses import dataclass
@@ -27,10 +27,38 @@ REQUIREMENT = re.compile(
 )
 
 
+# Lockfiles are matched by exact name only; their contents are never read.
+LOCKFILES = (
+    ("bun.lock", "bun"), ("bun.lockb", "bun"),
+    ("npm-shrinkwrap.json", "npm"), ("package-lock.json", "npm"),
+    ("pnpm-lock.yaml", "pnpm"), ("yarn.lock", "yarn"),
+)
+READMES = ("README.md", "README.markdown", "README.rst", "README.txt", "README")
+WORKFLOW_DIR = (".github", "workflows")
+MAX_WORKFLOWS = 50
+# A package manager word followed by a project subcommand, e.g. "npm test".
+COMMAND = re.compile(
+    r"(?<![\w./@-])(npm|pnpm|yarn|bun)\s+"
+    r"(install|i|ci|add|remove|run|run-script|test|t|start|build|dev|lint|exec|dlx|x)"
+    r"(?![\w-])"
+)
+BARE_YARN = re.compile(r"(?:^|run:|\$)\s*yarn\s*$")  # "yarn" alone installs
+GLOBAL_INSTALL = re.compile(r"(?:^|\s)(?:-g|--global|global)(?=\s|$)")
+
+
+@dataclass(frozen=True)
+class PackageManagers:
+    """Allowlisted package manager names only; raw text never leaves the parser."""
+    lockfiles: tuple[tuple[str, str], ...] = ()
+    readme: tuple[str, ...] = ()
+    ci: tuple[str, ...] = ()
+
+
 @dataclass(frozen=True)
 class Detection:
     technologies: tuple[str, ...]
     warnings: tuple[str, ...]
+    package_managers: PackageManagers = PackageManagers()
 
 
 def forbidden(path: Path) -> bool:
@@ -94,6 +122,74 @@ def _python_dependencies(data: dict) -> set[str]:
     return names
 
 
+def _commands(source: str, *, yaml: bool = False) -> set[str]:
+    """Return package managers used as project commands in the given text."""
+    found = set()
+    for line in source.splitlines():
+        if yaml and line.lstrip().startswith("#"):
+            continue
+        if BARE_YARN.search(line.strip().lstrip("-").strip()):
+            found.add("yarn")
+        for match in COMMAND.finditer(line):
+            rest = line[match.end():].split("&&")[0].split(";")[0]
+            if GLOBAL_INSTALL.search(rest):
+                continue  # e.g. "npm install -g pnpm" installs a tool, not the project
+            found.add(match[1])
+    return found
+
+
+def _is_dir(path: Path) -> bool:
+    try:
+        return stat.S_ISDIR(path.lstat().st_mode)
+    except OSError:
+        return False
+
+
+def _is_file(path: Path) -> bool:
+    try:
+        return stat.S_ISREG(path.lstat().st_mode)
+    except OSError:
+        return False
+
+
+def detect_package_managers(root: Path) -> tuple[PackageManagers, list[str]]:
+    """Check lockfile names, README commands and GitHub Actions workflow commands."""
+    warnings: list[str] = []
+    lockfiles = tuple((name, tool) for name, tool in LOCKFILES if _is_file(root / name))
+    readme: set[str] = set()
+    for filename in READMES:
+        path = root / filename
+        if not _is_file(path):
+            continue
+        try:
+            readme |= _commands(_read(path))
+        except (OSError, ValueError):
+            warnings.append(f"Skipped {filename}: unreadable, unsafe, oversized or invalid.")
+        break  # only the first README present is used
+    ci: set[str] = set()
+    workflows = root.joinpath(*WORKFLOW_DIR)
+    if _is_dir(root / WORKFLOW_DIR[0]) and _is_dir(workflows):
+        try:
+            names = sorted(
+                entry.name for entry in os.scandir(workflows)
+                if entry.name.lower().endswith((".yml", ".yaml"))
+            )[:MAX_WORKFLOWS]
+        except OSError:
+            names = []
+            warnings.append("Skipped CI workflows: unreadable directory.")
+        skipped = False
+        for name in names:
+            try:
+                ci |= _commands(_read(workflows / name), yaml=True)
+            except (OSError, ValueError):
+                skipped = True
+        if skipped:
+            # Workflow filenames are not echoed; they are project-controlled text.
+            warnings.append("Skipped one or more CI workflow files: unreadable, unsafe, "
+                            "oversized or invalid.")
+    return PackageManagers(lockfiles, tuple(sorted(readme)), tuple(sorted(ci))), warnings
+
+
 def detect_stack(directory: Path) -> Detection:
     """Detect declared technologies, including optional/dev dependencies."""
     if forbidden(directory.absolute()):
@@ -133,4 +229,8 @@ def detect_stack(directory: Path) -> Detection:
         except (OSError, ValueError, RecursionError):
             # Never echo parser exceptions: they can contain source secrets.
             warnings.append(f"Skipped {filename}: unreadable, unsafe, oversized or invalid.")
-    return Detection(tuple(sorted(technologies)), tuple(warnings))
+    managers = PackageManagers()
+    if "Node.js" in technologies:
+        managers, extra = detect_package_managers(root)
+        warnings.extend(extra)
+    return Detection(tuple(sorted(technologies)), tuple(warnings), managers)
